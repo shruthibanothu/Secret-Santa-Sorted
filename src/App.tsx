@@ -44,9 +44,24 @@ export default function App() {
     const bootstrapAws = async () => {
       setIsLoadingAws(true);
       setApiNotice(null);
-      consumeTokenFromUrlHash();
+
+      const inviteToken = consumeTokenFromUrlHash();
       const code = getDefaultExchangeCode();
 
+      // Exchange invite token for a signed session token.
+      if (inviteToken) {
+        const authRes = await exchangeApi.exchangeInviteToken(code, inviteToken);
+
+        if (cancelled) return;
+
+        if (!authRes.ok) {
+          setApiNotice(authRes.error);
+          setIsLoadingAws(false);
+          return;
+        }
+      }
+
+      // Check whether a session token is available.
       if (!hasAccessToken()) {
         if (!cancelled) {
           setApiNotice(
@@ -56,7 +71,7 @@ export default function App() {
         }
         return;
       }
-
+ 
       const exchangeRes = await exchangeApi.loadExchange(code);
       if (cancelled) return;
 
@@ -67,11 +82,12 @@ export default function App() {
       }
 
       setState(exchangeRes.data);
-
+ 
       const assignmentRes = await exchangeApi.getMyAssignment(
         exchangeRes.data.event.code,
         exchangeRes.data.activeUserId
       );
+
       if (cancelled) return;
 
       if (assignmentRes.ok) {
