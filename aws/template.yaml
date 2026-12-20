@@ -1,0 +1,183 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Secret Santa, Sorted — HTTP API Gateway, Node.js 22 Lambda, and DynamoDB single table
+
+Parameters:
+  AllowedOrigins:
+    Type: String
+    Description: Comma-separated frontend origins allowed by CORS (e.g. https://your-app.example.com,http://localhost:3000)
+  TokenSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: Random secret (32+ chars) used to sign participant-specific session tokens
+  BootstrapSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    Description: Secret header value required to create a new exchange via POST /exchanges
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 10
+    MemorySize: 256
+    Architectures:
+      - arm64
+
+Resources:
+  SecretSantaTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${AWS::StackName}-table'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  SecretSantaApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: !Split [',', !Ref AllowedOrigins]
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+          - X-Bootstrap-Secret
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+
+  SecretSantaFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: lambda
+      Handler: dist/index.handler
+      Description: Handles Secret Santa exchanges, wishlists, exclusions, secret draws, and participant-scoped reveals
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref SecretSantaTable
+          ALLOWED_ORIGINS: !Ref AllowedOrigins
+          TOKEN_SECRET: !Ref TokenSecret
+          BOOTSTRAP_SECRET: !Ref BootstrapSecret
+      Policies:
+        # Least-privilege access scoped strictly to this DynamoDB table (no Scan permission needed)
+        - Statement:
+            - Sid: SecretSantaDynamoDbCrud
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:Query
+                - dynamodb:BatchWriteItem
+                - dynamodb:TransactWriteItems
+              Resource: !GetAtt SecretSantaTable.Arn
+      Events:
+        Health:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /health
+            Method: GET
+        CreateExchange:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges
+            Method: POST
+        AuthToken:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges/{code}/auth/token
+            Method: POST
+        GetExchange:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges/{code}
+            Method: GET
+        UpdateExchange:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges/{code}
+            Method: PUT
+        AddParticipant:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges/{code}/participants
+            Method: POST
+        RemoveParticipant:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges/{code}/participants/{userId}
+            Method: DELETE
+        UpdateWishlist:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges/{code}/participants/{userId}/wishlist
+            Method: PUT
+        AddExclusion:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges/{code}/exclusions
+            Method: POST
+        RemoveExclusion:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges/{code}/exclusions/{ruleId}
+            Method: DELETE
+        RunDraw:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges/{code}/draw
+            Method: POST
+        ClearDraw:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges/{code}/draw
+            Method: DELETE
+        GetMyAssignment:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges/{code}/my-assignment
+            Method: GET
+        UpdatePurchased:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SecretSantaApi
+            Path: /exchanges/{code}/my-assignment/purchased
+            Method: PUT
+
+Outputs:
+  ApiBaseUrl:
+    Description: Public API Gateway URL to set as VITE_API_BASE_URL in your frontend environment
+    Value: !Sub 'https://${SecretSantaApi}.execute-api.${AWS::Region}.amazonaws.com'
+  TableName:
+    Description: Provisioned DynamoDB table name
+    Value: !Ref SecretSantaTable

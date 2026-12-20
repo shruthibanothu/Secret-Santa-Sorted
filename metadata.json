@@ -1,0 +1,6 @@
+{
+  "name": "Secret Santa, Sorted",
+  "description": "Organize effortless Secret Santa exchanges with private wishlists, smart exclusion rules, and a wax-sealed secret assignment reveal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

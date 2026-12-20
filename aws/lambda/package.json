@@ -1,0 +1,22 @@
+{
+  "name": "secret-santa-sorted-lambda",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.720.0",
+    "@aws-sdk/lib-dynamodb": "^3.720.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.147",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}
